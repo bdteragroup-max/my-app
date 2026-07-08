@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>แมว หรือ หมา — กล้องสด</title>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<style>
+  :root {
+    --bg: #f3f4f6;
+    --app-bg: #ffffff;
+    --panel: #f9fafb;
+    --line: #e5e7eb;
+    --text: #111827;
+    --muted: #6b7280;
+    --cat: #ef4444; /* red */
+    --dog: #6b7280; /* gray */
+    --accent: #ef4444; /* red */
+    --font-display: 'Space Grotesk', 'Segoe UI', sans-serif;
+    --font-body: 'Inter', 'Segoe UI', sans-serif;
+  }
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+.app {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-bg);
+  box-shadow: 0 0 30px rgba(0,0,0,0.05);
+}
+
+header {
+  padding: 20px 24px 16px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+header h1 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--accent);
+}
+
+header .status {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.stage {
+  position: relative;
+  margin: 0 20px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #000;
+  flex: 1;
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+}
+
+video, canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#overlay {
+  pointer-events: none;
+}
+
+.badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  z-index: 10;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+}
+
+.result-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 40px 20px 24px;
+  background: linear-gradient(to top, rgba(0,0,0,0.9), rgba(0,0,0,0));
+  z-index: 10;
+}
+
+.label-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.label {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 800;
+  transition: color 0.3s ease;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.4);
+}
+
+.label.cat { color: var(--cat); }
+.label.dog { color: #f3f4f6; } 
+.label.idle { color: rgba(255,255,255,0.7); font-size: 24px; }
+
+.confidence {
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.9);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+}
+
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.25);
+  overflow: hidden;
+  backdrop-filter: blur(4px);
+}
+
+.meter-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 4px;
+  transition: width 0.3s ease, background 0.3s ease;
+  background: rgba(255,255,255,0.6);
+}
+
+.meter-fill.cat { background: var(--cat); }
+.meter-fill.dog { background: #f3f4f6; }
+
+.controls {
+  padding: 24px 20px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+button {
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  padding: 16px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--app-bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+}
+
+button:hover {
+  background: var(--panel);
+}
+
+button:active { 
+  transform: scale(0.97); 
+}
+
+button.primary {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.25);
+}
+
+button.primary:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.file-row {
+  display: flex;
+  gap: 10px;
+}
+
+.file-row label {
+  flex: 1;
+  text-align: center;
+}
+
+.file-row button {
+  width: 100%;
+}
+
+#fileInput { display: none; }
+
+.hint {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  padding: 0 24px 24px;
+  line-height: 1.6;
+}
+
+.model-status {
+  margin: 0 20px 16px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  font-size: 13.5px;
+  color: #991b1b;
+  display: none;
+  line-height: 1.5;
+}
+
+.model-status.show { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .meter-fill, .label, button { transition: none; }
+}
+</style>
+
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1>แมว หรือ หมา</h1>
+    <span class="status" id="statusText">กำลังโหลดโมเดล...</span>
+  </header>
+
+  <div class="model-status" id="modelStatus"></div>
+
+  <div class="stage">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="badge">
+      <span id="fps">-- fps</span>
+      <span id="modelTag">MobileNetV2</span>
+    </div>
+    <div class="result-bar">
+      <div class="label-row">
+        <span class="label idle" id="labelText">พร้อมใช้งาน</span>
+        <span class="confidence" id="confText"></span>
+      </div>
+      <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="primary" id="startBtn">เปิดกล้องแล้วเริ่มทาย</button>
+    <div class="file-row">
+      <label for="fileInput" style="display:block;">
+        <button type="button" id="fileBtn">ทดสอบจากรูปภาพแทน</button>
+      </label>
+      <input type="file" id="fileInput" accept="image/*">
+    </div>
+  </div>
+
+  <p class="hint">
+    วางไฟล์โมเดลที่แปลงแล้ว (model.json + ไฟล์ .bin) ไว้โฟลเดอร์เดียวกับหน้านี้ในโฟลเดอร์ชื่อ <code>tfjs_model/</code><br>
+    ต้องเปิดผ่าน HTTPS หรือ localhost เท่านั้น กล้องถึงจะทำงานได้ (ข้อจำกัดของเบราว์เซอร์)
+  </p>
+</div>
+
+<script>
+const MODEL_URL = 'tfjs_model/model.json';
+const IMG_SIZE = 160; // ต้องตรงกับ IMG_SIZE ตอนเทรนโมเดล
+const CLASS_NAMES = ['แมว', 'หมา']; // ลำดับต้องตรงกับ class_indices ตอนเทรน เช่น {'cats':0,'dogs':1}
+
+let model = null;
+let stream = null;
+let running = false;
+let lastFrameTime = performance.now();
+
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const labelText = document.getElementById('labelText');
+const confText = document.getElementById('confText');
+const meterFill = document.getElementById('meterFill');
+const statusText = document.getElementById('statusText');
+const modelStatus = document.getElementById('modelStatus');
+const startBtn = document.getElementById('startBtn');
+const fpsEl = document.getElementById('fps');
+const fileInput = document.getElementById('fileInput');
+const fileBtn = document.getElementById('fileBtn');
+
+async function loadModel() {
+  try {
+    model = await tf.loadGraphModel(MODEL_URL);
+    statusText.textContent = 'โมเดลพร้อมแล้ว';
+    startBtn.disabled = false;
+  } catch (err) {
+    statusText.textContent = 'โหลดโมเดลไม่สำเร็จ';
+    modelStatus.classList.add('show');
+    modelStatus.textContent =
+      'หาไฟล์ ' + MODEL_URL + ' ไม่เจอ — เช็คว่าวางโฟลเดอร์ tfjs_model/ ไว้ที่เดียวกับหน้านี้แล้วหรือยัง (' + err.message + ')';
+  }
+}
+
+function preprocess(source, width, height) {
+  return tf.tidy(() => {
+    let img = tf.browser.fromPixels(source);
+    img = tf.image.resizeBilinear(img, [IMG_SIZE, IMG_SIZE]);
+    img = img.toFloat().div(255.0);
+    return img.expandDims(0);
+  });
+}
+
+function renderResult(catProb, dogProb) {
+  const dogWins = dogProb > catProb;
+  const label = dogWins ? CLASS_NAMES[1] : CLASS_NAMES[0];
+  const conf = dogWins ? dogProb : catProb;
+  const cls = dogWins ? 'dog' : 'cat';
+
+  labelText.className = 'label ' + cls;
+  labelText.textContent = label;
+  confText.textContent = (conf * 100).toFixed(1) + '% มั่นใจ';
+  meterFill.className = 'meter-fill ' + cls;
+  meterFill.style.width = (conf * 100).toFixed(0) + '%';
+}
+
+async function predictLoop() {
+  if (!running || !model) return;
+
+  const input = preprocess(video);
+  const prediction = model.predict(input);
+  const data = await prediction.data();
+  input.dispose();
+  prediction.dispose();
+
+  const dogProb = data[0];       // sigmoid output: >0.5 = dog (class index 1)
+  const catProb = 1 - dogProb;
+  renderResult(catProb, dogProb);
+
+  const now = performance.now();
+  const fps = 1000 / (now - lastFrameTime);
+  fpsEl.textContent = fps.toFixed(0) + ' fps';
+  lastFrameTime = now;
+
+  requestAnimationFrame(predictLoop);
+}
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' },
+      audio: false,
+    });
+    video.srcObject = stream;
+    await video.play();
+    running = true;
+    startBtn.textContent = 'หยุดกล้อง';
+    predictLoop();
+  } catch (err) {
+    modelStatus.classList.add('show');
+    modelStatus.textContent = 'เปิดกล้องไม่ได้: ' + err.message + ' (ต้องเปิดผ่าน HTTPS หรือ localhost และอนุญาต permission กล้อง)';
+  }
+}
+
+function stopCamera() {
+  running = false;
+  if (stream) {
+    stream.getTracks().forEach(t => t.stop());
+  }
+  startBtn.textContent = 'เปิดกล้องแล้วเริ่มทาย';
+  labelText.className = 'label idle';
+  labelText.textContent = 'พร้อมใช้งาน';
+  confText.textContent = '';
+  meterFill.style.width = '0%';
+  fpsEl.textContent = '-- fps';
+}
+
+startBtn.addEventListener('click', () => {
+  if (running) {
+    stopCamera();
+  } else {
+    startCamera();
+  }
+});
+
+fileInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file || !model) return;
+
+  stopCamera();
+
+  const img = new Image();
+  img.onload = async () => {
+    const input = preprocess(img);
+    const prediction = model.predict(input);
+    const data = await prediction.data();
+    input.dispose();
+    prediction.dispose();
+
+    const dogProb = data[0];
+    renderResult(1 - dogProb, dogProb);
+  };
+  img.src = URL.createObjectURL(file);
+});
+
+startBtn.disabled = true;
+loadModel();
+</script>
+
+</body>
+</html>
